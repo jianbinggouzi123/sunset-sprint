@@ -1,3 +1,5 @@
+import { garage, mods, cup, award, standings, upgrade } from './cup.js';
+import { carImage } from './car.js';
 import { race, tick, tracks, step, curve } from './race.js';
 import { resize, draw } from './scene.js';
 const $ = (id) => document.getElementById(id),
@@ -16,7 +18,10 @@ let sound = true,
   audio,
   engine,
   amp;
-const format = (t) => Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0');
+function format(t) {
+  const cs = Math.round(t * 100);
+  return Math.floor(cs / 6000) + ':' + ((cs % 6000) / 100).toFixed(2).padStart(5, '0');
+}
 const read = (i) => {
   try {
     return Number(localStorage.getItem('sunset.best.' + i));
@@ -24,6 +29,28 @@ const read = (i) => {
     return 0;
   }
 };
+let car = 0,
+  series = null,
+  ghostOn = true;
+try {
+  const n = Number(localStorage.getItem('sprint.car'));
+  if (Number.isInteger(n) && garage[n]) car = n;
+  ghostOn = localStorage.getItem('sprint.ghost') !== 'off';
+} catch {}
+const ghostKey = () => 'sprint.ghost.' + id;
+function bestGhost() {
+  try {
+    const samples = JSON.parse(localStorage.getItem(ghostKey()));
+    if (!Array.isArray(samples) || samples.length > 5000) return [];
+    return samples.every(
+      (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[1]) <= 1,
+    )
+      ? samples
+      : [];
+  } catch {
+    return [];
+  }
+}
 function motor() {
   if (!sound || !window.AudioContext) return;
   if (!audio) {
@@ -52,10 +79,13 @@ function tone(freq, end, duration) {
   o.start();
   o.stop(at + duration);
 }
-function select(n) {
+function select(n, keep = false) {
+  if (!keep) series = null;
   box.close();
   id = (n + tracks.length) % tracks.length;
-  r = race(id);
+  r = race(id, car, series?.upgrades, !!series);
+  $('garage').innerHTML = '<small>车库</small>' + garage[car].name;
+  if (ghostOn && !series) r.ghost = bestGhost();
   state = 'ready';
   hold = {};
   message = 0;
@@ -67,7 +97,7 @@ function select(n) {
   draw(c, r, 0);
 }
 function start() {
-  if (state !== 'ready') select(id);
+  if (state !== 'ready') select(id, true);
   motor();
   state = 'count';
   countdown = 2.2;
@@ -84,6 +114,14 @@ function say(msg) {
   $('message').textContent = msg;
 }
 function hud() {
+  $('skills').textContent = [
+    series ? '锦标赛 ' + (id + 1) + '/3' : '',
+    r.drafting ? '尾流充能' : '',
+    r.chain ? '完美门 ×' + r.chain : '',
+    r.ghost.length ? '影车挑战' : '',
+  ]
+    .filter(Boolean)
+    .join('　');
   $('position').textContent = r.place;
   $('speed').textContent = Math.round(r.speed * 3.6);
   $('distance').textContent = (r.z / 1000).toFixed(2) + ' / ' + (r.track.length / 1000).toFixed(1) + ' KM';
@@ -109,11 +147,58 @@ function modal(title, info, buttons) {
 }
 function finish() {
   state = 'finish';
+  if (series) {
+    award(series, r);
+    const table = standings(series),
+      rank = table.findIndex((s) => !s.i) + 1,
+      last = id === tracks.length - 1;
+    const rows = table
+      .map(
+        (s, i) =>
+          '<div class="row ' +
+          (!s.i ? 'me' : '') +
+          '"><span>' +
+          (i + 1) +
+          '　' +
+          s.name +
+          '</span><span>本站第 ' +
+          s.places.at(-1) +
+          ' 名</span><b>' +
+          s.score +
+          ' 分</b></div>',
+      )
+      .join('');
+    if (last)
+      try {
+        const old = Number(localStorage.getItem('sprint.cup')) || 0;
+        localStorage.setItem('sprint.cup', Math.max(old, series.scores[0].score));
+      } catch {}
+    tone(350, 960, 0.7);
+    modal(
+      last
+        ? rank === 1
+          ? '赛季总冠军'
+          : '赛季总榜 · 第 ' + rank + ' 名'
+        : '第 ' + (id + 1) + ' 站 · 积分榜',
+      '<p>' + r.track.name + '　' + format(r.time) + '　穿门 ' + r.perfect + ' 次</p>' + rows,
+      last
+        ? [
+            ['再战一季', newCup, 'hot'],
+            ['返回首页', () => select(0)],
+          ]
+        : [
+            ['进站改装', pit, 'hot'],
+            ['退出锦标赛', () => select(id)],
+          ],
+    );
+    return;
+  }
   const best = read(id),
     record = !best || r.time < best;
   if (record)
     try {
       localStorage.setItem('sunset.best.' + id, r.time);
+      localStorage.setItem(ghostKey(), JSON.stringify(r.split));
     } catch {}
   tone(350, 960, 0.7);
   modal(
@@ -126,6 +211,12 @@ function finish() {
       Math.round(r.top * 3.6) +
       ' km/h　氮气补给 ' +
       r.pickups +
+      ' 次<br>穿门 ' +
+      r.perfect +
+      ' 次 · 最高连击 ' +
+      r.bestChain +
+      ' · 碰撞 ' +
+      r.hits +
       ' 次<br>' +
       (record ? '刷新个人纪录' : '最佳成绩 ' + format(best)) +
       '</p>',
@@ -145,7 +236,7 @@ function pause(help = false) {
   before = state;
   state = 'pause';
   const manual =
-    '<p>自动油门，超越五台对手抢先冲线。<br>按 A / D 或左右方向键转向，S 刹车。<br>长按空格使用氮气，收集蓝色闪电补充。<br>弯道会向外侧推车，提前转向或减速。<br>手机使用屏幕按钮，按 P 或 Esc 暂停。</p>';
+    '<p>自动油门，超越五台对手抢先冲线。<br>按 A / D 或左右方向键转向，S 刹车。<br>长按空格使用氮气，收集蓝色闪电补充。<br>弯道会向外侧推车，提前转向或减速。<br>黄门连穿可延长冲刺，撞车或漏门会断连。<br>在对手车后 4.5 至 28 米内跟车积攒氮气。<br>手机使用屏幕按钮，按 P 或 Esc 暂停。</p>';
   const opts = [[before === 'ready' ? '知道了' : '继续比赛', resume, 'hot']];
   if (before !== 'ready') opts.push(['重新开始', start], ['返回首页', () => select(id)]);
   modal(help ? '驾驶指南' : '比赛暂停', manual, opts);
@@ -167,6 +258,94 @@ $('select').onclick = () => {
     'option',
   ]);
   modal('赛道选择', '', choices.concat([['返回', resume]]));
+};
+function visitGarage() {
+  state = 'garage';
+  modal(
+    '车库 · 选择座驾',
+    '<p>不同底盘影响起步、转弯和氮气续航。</p>',
+    garage
+      .map((m, i) => [
+        '<canvas width="220" height="112"></canvas><span>' +
+          m.name +
+          (i === car ? ' ✓' : '') +
+          '<small>' +
+          m.desc +
+          '<br>极速 ' +
+          Math.round(m.top * 3.6) +
+          ' · 氮气 ' +
+          Math.round(m.boost * 3.6) +
+          ' km/h</small></span>',
+        () => {
+          car = i;
+          try {
+            localStorage.setItem('sprint.car', car);
+          } catch {}
+          select(id);
+        },
+        'option ride' + (i === car ? ' chosen' : ''),
+      ])
+      .concat([
+        [
+          '最佳影车 · ' + (ghostOn ? '已开启' : '已关闭'),
+          () => {
+            ghostOn = !ghostOn;
+            try {
+              localStorage.setItem('sprint.ghost', ghostOn ? 'on' : 'off');
+            } catch {}
+            select(id);
+            visitGarage();
+          },
+        ],
+        ['返回', () => select(id)],
+      ]),
+  );
+  box
+    .querySelectorAll('canvas')
+    .forEach((canvas, i) => canvas.getContext('2d').drawImage(carImage(garage[i].skin), 0, 0, 220, 112));
+}
+function newCup() {
+  series = cup(car);
+  select(0, true);
+  start();
+}
+function pit() {
+  state = 'pit';
+  modal(
+    '维修站 · 选择改装',
+    '<p>每项限选一次，生效至本赛季结束。<br>下一站　' + tracks[id + 1].name + '</p>',
+    mods
+      .filter((m) => !series.upgrades.includes(m.code))
+      .map((m) => [
+        '<b>' + m.name + '</b><small>' + m.effect + '</small>',
+        () => {
+          upgrade(series, m.code);
+          select(id + 1, true);
+          start();
+        },
+        'option spec',
+      ]),
+  );
+}
+$('garage').onclick = visitGarage;
+$('champ').onclick = () => {
+  state = 'cup';
+  let best = 0;
+  try {
+    best = Number(localStorage.getItem('sprint.cup')) || 0;
+  } catch {}
+  modal(
+    '落日锦标赛',
+    '<p>驾驶 ' +
+      garage[car].name +
+      '，连续完成三场比赛。<br>按名次获得 10 / 7 / 5 / 3 / 2 / 1 分。<br>两站之间选择一次改装。<br>同分时以最近一站的名次决定胜负。<br>退出或刷新将结束本次赛季。</p><p>个人最高积分　' +
+      best +
+      ' / 30</p>',
+    [
+      ['开始赛季', newCup, 'hot'],
+      ['返回', () => select(id)],
+    ],
+  );
 };
 $('start').onclick = start;
 $('stop').onclick = () => pause();
@@ -239,7 +418,8 @@ function frame(now) {
     }
   }
   if (state === 'live') {
-    let pickup = r.pickups,
+    let perfect = r.perfect,
+      pickup = r.pickups,
       hit = r.hits;
     acc += elapsed;
     while (acc >= step && !r.done) {
@@ -249,6 +429,10 @@ function frame(now) {
     if (r.pickups > pickup) {
       say('氮气补给');
       tone(550, 1200, 0.27);
+    }
+    if (r.perfect > perfect) {
+      say('穿门加速 ×' + r.chain);
+      tone(750, 1450, 0.24);
     }
     if (r.hits > hit) {
       say('碰撞减速');
@@ -272,4 +456,5 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 select(0);
+if (new URLSearchParams(location.search).get('mode') === 'cup') $('champ').click();
 requestAnimationFrame(frame);

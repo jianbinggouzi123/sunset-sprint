@@ -478,3 +478,107 @@ dialog button.hot {
 .two {
   color: #ffcc40;
 }
+.playbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.95rem;
+}
+#garage,
+#champ {
+  height: 3.5rem;
+  width: 8rem;
+  flex-direction: column;
+  gap: 0.18rem;
+  transform: skew(-10deg);
+  background: #191437ed;
+  border: 1px solid #ffedff7a;
+  border-radius: 0.42rem;
+  box-shadow: 0 4px #0c0821;
+  color: #fff;
+  font-size: 1.04rem;
+}
+#garage small {
+  color: var(--aqua);
+  font-size: 0.72rem;
+}
+#champ {
+  color: var(--gold);
+  border-color: #ffd44a99;
+  font-size: 1.13rem;
+}
+#skills {
+  position: absolute;
+  top: 11.8%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.95rem;
+  white-space: nowrap;
+  background: #160e3188;
+  color: #b8ffff;
+  padding: 0.36rem 0.72rem;
+  border-radius: 0.3rem;
+}
+#skills:empty {
+  display: none;
+}
+.ride canvas {
+  position: static;
+  max-width: 28%;
+  height: auto;
+}
+.ride {
+  text-align: left;
+  justify-content: start;
+  gap: 1.4rem;
+}
+.ride small {
+  display: block;
+  line-height: 1.55;
+  margin-top: 0.35rem;
+}
+.chosen {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: center;
+  padding: 0.65rem 0.4rem;
+  border-bottom: 1px solid #c5a8ff32;
+  font-size: 0.94rem;
+  text-align: center;
+}
+.me {
+  color: var(--gold);
+  background: #ffce221f;
+}
+.spec {
+  gap: 0.6rem;
+}
+.spec small {
+  max-width: 62%;
+  line-height: 1.6;
+}
+@media (max-aspect-ratio: 1/1) {
+  .playbar {
+    gap: 2.1vw;
+  }
+  #garage,
+  #champ {
+    width: 21vw;
+    height: 3.6rem;
+    font-size: 0.96rem;
+  }
+  .playbar #start {
+    min-width: 0;
+    width: 43vw;
+    font-size: 1.28rem;
+  }
+}
+@media (max-height: 500px) {
+  #skills {
+    top: 14.6%;
+  }
+}

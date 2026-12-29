@@ -1,4 +1,4 @@
-import { curve, clamp } from './race.js';
+import { curve, clamp, tracks } from './race.js';
 import { carImage } from './car.js';
 const cars = Array.from({ length: 6 }, (_, i) => carImage(i));
 const tau = Math.PI * 2;
@@ -137,6 +137,14 @@ export function resize(canvas, id) {
   road = Math.min(h * 0.86, w * (h > w ? 0.76 : 0.51));
   theme = id;
   sky = makeSky();
+  if (id) {
+    const ctx = sky.getContext('2d');
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.filter = 'hue-rotate(' + tracks[id].hue + 'deg)';
+    ctx.drawImage(sky, 0, 0);
+    ctx.restore();
+  }
 }
 export function draw(c, r, time) {
   if (theme !== r.id) resize(c.canvas, r.id);
@@ -144,9 +152,7 @@ export function draw(c, r, time) {
   const turn = curve(r.track, r.z),
     height = h * (w < h ? 0.365 : 0.39);
   if (r.shaking) c.translate(Math.cos(time * 138) * r.shaking * 12, Math.sin(time * 117) * r.shaking * 11);
-  if (r.id) c.filter = 'hue-rotate(' + r.track.hue + 'deg)';
   c.drawImage(sky, 0, 0, w, Y + 4);
-  c.filter = 'none';
   c.fillStyle = gradient(c, Y, h, '#e57491', '#492165', '#251742', '#130d2f');
   c.fillRect(0, Y + 3, w, h);
   const project = (z, x = 0) => {
@@ -212,6 +218,34 @@ export function draw(c, r, time) {
         items.push({ z, x: side * 1.172, type: 'board', side });
     }
   }
+  // 计时门的发光路面和两侧标杆共用同一投影。
+  for (const gate of r.gates) {
+    const z = gate.z - r.z;
+    if (gate.used || z > 240) continue;
+    const x = gate.x;
+    for (let j = 0; j < 4; j++) {
+      const a = project(z + 1 + j * 1.4, x),
+        b = project(z + j * 1.4, x);
+      seg(a, b, -0.242, 0.242, '#ffcf3b8c');
+      poly(
+        c,
+        '#fff4a0',
+        a.x,
+        a.y,
+        b.x + b.b * 0.17,
+        b.y,
+        b.x + b.b * 0.09,
+        b.y,
+        a.x,
+        a.y + 0.45 * (b.y - a.y),
+        b.x - b.b * 0.09,
+        b.y,
+        b.x - b.b * 0.17,
+        b.y,
+      );
+    }
+    items.push({ x, z, type: 'gate' });
+  }
   const finish = r.track.length - r.z;
   if (finish < 250) {
     for (let i = 0; i < 12; i++)
@@ -238,6 +272,16 @@ export function draw(c, r, time) {
       }
   for (const o of r.opponents) items.push({ type: 'car', id: o.id + 1, x: o.x, z: o.z - r.z });
   for (const n of r.cells) if (!n.got) items.push({ type: 'cell', x: n.x, z: n.z - r.z });
+  if (r.ghost.length) {
+    const j = Math.floor((r.frames - 1) / 12),
+      a = r.ghost[j],
+      b = r.ghost[j + 1];
+    if (a && b) {
+      const t = ((r.frames - 1) % 12) / 12;
+      const z = a[0] + (b[0] - a[0]) * t - r.z;
+      if (z > 3) items.push({ z, x: a[1] + (b[1] - a[1]) * t, type: 'ghost' });
+    }
+  }
   items.push({ type: 'car', id: 0, x: r.x, z: 0 });
   function vehicle(p, id) {
     let size = p.b * 0.412;
@@ -245,7 +289,7 @@ export function draw(c, r, time) {
       c.translate(p.x, p.y);
       c.rotate(0.022 * r.steer);
       c.transform(1, 0, 0.14 * r.steer, 1, 0, 0);
-      if (r.boosting)
+      if (r.boosting || r.launch > 0)
         for (const sign of [-1, 1]) {
           const x = size * 0.31 * sign,
             y = -size * 0.077,
@@ -257,14 +301,30 @@ export function draw(c, r, time) {
           c.shadowBlur = 0;
         }
     } else c.translate(p.x, p.y);
-    c.drawImage(cars[id], -size * 0.5, (-size * 225) / 440, size, (size * 235) / 440);
+    const skin = id === 0 ? r.model.skin : id === r.model.skin ? 0 : id;
+    c.drawImage(cars[skin], -size * 0.5, (-size * 225) / 440, size, (size * 235) / 440);
   }
   for (const item of items.sort((a, b) => b.z - a.z)) {
     if (item.z < -4.8 || item.z > 370) continue;
     const p = project(item.z, item.x);
     if (p.x < -p.b || p.x > w + p.b) continue;
     c.save();
-    if (item.type === 'tree') {
+    if (item.type === 'gate') {
+      c.translate(p.x, p.y);
+      c.scale(p.b, p.b);
+      for (const sign of [-1, 1]) {
+        c.fillStyle = '#32192f';
+        c.fillRect(sign * 0.245 - 0.015, -0.18, 0.03, 0.18);
+        c.fillStyle = '#ffdf49';
+        c.fillRect(sign * 0.245 - 0.012, -0.18, 0.024, 0.13);
+        c.fillStyle = '#fffed0';
+        c.fillRect(sign * 0.245 - 0.012, -0.18, 0.024, 0.04);
+      }
+    } else if (item.type === 'ghost') {
+      c.globalAlpha = 0.31;
+      c.translate(p.x, p.y);
+      c.drawImage(cars[3], -p.b * 0.206, -p.b * 0.21, p.b * 0.412, p.b * 0.22);
+    } else if (item.type === 'tree') {
       c.translate(p.x, p.y);
       c.scale(item.side, 1);
       c.drawImage(tree, -p.b * 0.51, -p.b * 1.4, p.b * 1.064, p.b * 1.4);
@@ -304,7 +364,19 @@ export function draw(c, r, time) {
     }
     c.restore();
   }
-  if (r.boosting) {
+  if (r.id && r.speed > 0) {
+    c.beginPath();
+    c.strokeStyle = r.id === 1 ? '#d5d9ff36' : '#ecfff991';
+    c.lineWidth = r.id === 1 ? 1.25 : 2.2;
+    for (let i = 0; i < 125; i++) {
+      const x = w * ((i * 0.618 + time * 0.022) % 1),
+        y = h * ((i * 0.372 + time * (r.id === 1 ? 1.42 : 0.29)) % 1);
+      c.moveTo(x, y);
+      c.lineTo(x + (r.id === 1 ? -6 : 1), y + (r.id === 1 ? 15 : 2));
+    }
+    c.stroke();
+  }
+  if (r.boosting || r.launch > 0) {
     c.strokeStyle = '#9deaff7c';
     c.lineWidth = 1.8;
     for (let i = 0; i < 34; i++) {

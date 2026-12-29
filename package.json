@@ -1,0 +1,9 @@
+{
+  "name": "sunset-sprint",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "start": "python3 -m http.server 5201 --bind 127.0.0.1"
+  }
+}

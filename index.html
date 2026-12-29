@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>落日飞驰 · Sunset Sprint</title>
+    <link rel="icon" href="flag.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <canvas id="road"></canvas>
+    <svg style="display: none">
+      <defs>
+        <symbol id="sound" viewBox="0 0 24 24">
+          <path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14" />
+        </symbol>
+        <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zm13-1 6 7m0-7-6 7" /></symbol>
+        <symbol id="help" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M9 9a3 3 0 1 1 4 3q-1 0-1 2m0 3v.1" />
+        </symbol>
+        <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4.5" d="M7 4v16M17 4v16" /></symbol>
+        <symbol id="bolt" viewBox="0 0 24 24">
+          <path fill="currentColor" d="m14 1-11 13h8l-2 9L21 9h-9Z" />
+        </symbol>
+        <symbol id="right" viewBox="0 0 24 24"><path d="m8 5 7 7-7 7" /></symbol>
+        <symbol id="flag" viewBox="0 0 24 24"><path d="M5 22V3q4-2 8 0t8 0v11q-4 2-8 0t-8 0" /></symbol>
+      </defs>
+    </svg>
+    <header>
+      <div id="title"><img src="flag.svg" alt="" />落日飞驰</div>
+      <div id="rank" hidden><b id="position">6</b> / 6 <label>当前排名</label></div>
+      <nav>
+        <button id="volume" aria-label="切换音效">
+          <svg><use href="#sound" /></svg></button
+        ><button id="instructions" aria-label="玩法说明">
+          <svg><use href="#help" /></svg></button
+        ><button id="stop" hidden aria-label="暂停">
+          <svg><use href="#pause" /></svg>
+        </button>
+      </nav>
+    </header>
+    <section id="track">
+      <button id="prev" aria-label="上一赛道">
+        <svg class="flip"><use href="#right" /></svg></button
+      ><button id="select"><span id="name"></span><small id="length"></small></button
+      ><button id="next" aria-label="下一赛道">
+        <svg><use href="#right" /></svg>
+      </button>
+    </section>
+    <div id="cover">
+      <div class="type">SUNSET</div>
+      <div class="type two">SPRINT</div>
+    </div>
+    <footer>
+      <button class="hot" id="start">
+        <span>开始比赛</span><svg><use href="#right" /></svg>
+      </button>
+      <div id="keys">
+        <span><kbd>A</kbd><kbd>D</kbd> 转向</span><span><kbd>S</kbd> 刹车</span
+        ><span><kbd>空格</kbd> 氮气</span>
+      </div>
+    </footer>
+    <div id="dash" hidden>
+      <div id="progress">
+        <div><span id="distance"></span><span id="clock"></span></div>
+        <div id="line"><i id="done"></i></div>
+      </div>
+      <div id="message"></div>
+      <div id="tach"><b id="speed">0</b> KM/H</div>
+      <div id="energy">
+        <svg><use href="#bolt" /></svg> 氮气
+        <div id="meter"><i id="tank"></i></div>
+      </div>
+      <div id="keys2">
+        <button id="left" aria-label="左转">
+          <svg class="flip"><use href="#right" /></svg></button
+        ><button id="right" aria-label="右转">
+          <svg><use href="#right" /></svg></button
+        ><button id="brake">刹车</button><button id="boost">氮气</button>
+      </div>
+    </div>
+    <dialog id="sheet"></dialog>
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>

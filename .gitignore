@@ -1,0 +1,15 @@
+node_modules/
+__pycache__/
+.env*
+*.pem
+*.p12
+*.key
+*.crt
+*.log
+*.tmp
+.cache/
+.DS_Store
+dist/
+coverage/
+test-results/
+playwright-report/
